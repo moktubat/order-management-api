@@ -1,0 +1,104 @@
+// Prisma schema for the real-time order management API.
+// Default provider is PostgreSQL. To use MongoDB instead:
+//   1. set provider = "mongodb"
+//   2. DATABASE_URL="mongodb+srv://user:pass@cluster/db"
+//   3. remove the `@db.Decimal(...)` attributes and the `@@index` blocks
+//      (MongoDB ids stay as cuid strings, which Prisma supports).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+// Values are lowercase on purpose: they map 1:1 to the API payloads, e.g.
+// { "paymentMethod": "stripe", "paymentStatus": "paid" }.
+enum PaymentMethod {
+  stripe
+  paypal
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+}
+
+enum OrderStatus {
+  pending
+  processing
+  shipped
+  delivered
+}
+
+enum ChatRole {
+  user
+  assistant
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders   Order[]
+  messages ChatMessage[]
+}
+
+model Order {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currency  String @default("usd")
+
+  totalAmount Decimal @db.Decimal(10, 2)
+
+  paymentMethod PaymentMethod @default(stripe)
+  paymentStatus PaymentStatus @default(pending)
+  orderStatus   OrderStatus   @default(pending)
+
+  stripePaymentIntentId String?
+  paypalOrderId         String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items OrderItem[]
+
+  @@index([userId])
+  @@index([paymentStatus])
+}
+
+model OrderItem {
+  id       String  @id @default(cuid())
+  orderId  String
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  title    String
+  price    Decimal @db.Decimal(10, 2)
+  quantity Int
+
+  @@index([orderId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      ChatRole
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
